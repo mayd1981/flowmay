@@ -10,15 +10,17 @@ Werbung, kein Konto – einfach spielen.
 ## Funktionen
 
 - **Endlose, deterministische Level:** Levelnummer → immer dasselbe Rätsel auf jedem
-  Gerät. Start 4×4, dann 5×5 bis 8×8 mit steigender Paarzahl (Level 1–300+).
+  Gerät. Start 4×4, dann 5×5 bis 10×10 mit steigender Paarzahl (Level 1–300+).
 - **Kinderfreundlich:** jedes Farbpaar hat zusätzlich ein eigenes Symbol
-  (★ ● ▲ ■ ◆ ♥ ✚ ✿) – auch ohne Farbunterscheidung spielbar; große Flächen;
+  (★ ● ▲ ■ ◆ ♥ ✚ ✿ ♠ ♣) – auch ohne Farbunterscheidung spielbar; große Flächen;
   warme helle Optik, Dunkel-Modus automatisch je nach Gerät; respektiert
   „Bewegung reduzieren“.
 - **Sterne:** ★ gelöst, ★★ ohne „Tipp“, ★★★ ohne „Tipp“ und ohne „Neu“.
 - **Auch ohne Lesen bedienbar:** große Symbole auf allen Buttons (Zurück-Pfeil,
   Glühbirne für Tipp, Neustart für Neu, Weiter-Pfeil u. a.) und große
   Levelnummern in der Levelauswahl.
+- **Größen:** 4×4, 5×5, 6×6, 7×7, 8×8 (Level 56–60), 9×9 (61–70),
+  ab Level 71 endlos 10×10 mit 9–10 Paaren.
 - **Hilfen:** „Tipp“ zeigt kurz den Lösungspfad eines Paares; „Zurück“ (Undo);
   „Neu“ leert alle Pfade. Wenn alle Paare verbunden sind, aber noch Felder leer
   sind, hilft „Fast! Es sind noch N Felder leer.“

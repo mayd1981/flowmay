@@ -35,7 +35,7 @@ function contrast(a, b) {
 
 const TOKENS = ['bg', 'panel', 'board', 'line', 'line-strong', 'text', 'muted', 'accent', 'accent-solid', 'accent-ink', 'good', 'pipe-ink'];
 
-test('THEMES: beide Themes haben alle Tokens und 8 Pipe-Farben', () => {
+test('THEMES: beide Themes haben alle Tokens und 10 Pipe-Farben', () => {
   const { themes } = loadApp();
   for (const name of ['hell', 'dunkel']) {
     const t = themes[name];
@@ -44,9 +44,9 @@ test('THEMES: beide Themes haben alle Tokens und 8 Pipe-Farben', () => {
       assert.equal(typeof t[token], 'string', name + '.' + token);
       assert.match(t[token], /^#[0-9a-fA-F]{3,6}$/, name + '.' + token + ' ist Hex-Farbe');
     }
-    assert.ok(Array.isArray(t.pipes) && t.pipes.length === 8, name + '.pipes hat 8 Farben');
+    assert.ok(Array.isArray(t.pipes) && t.pipes.length === 10, name + '.pipes hat 10 Farben');
     t.pipes.forEach((p, i) => assert.match(p, /^#[0-9a-fA-F]{3,6}$/, name + '.pipes[' + i + ']'));
-    assert.equal(new Set(t.pipes).size, 8, name + ': alle 8 Pipe-Farben paarweise verschieden');
+    assert.equal(new Set(t.pipes).size, 10, name + ': alle 10 Pipe-Farben paarweise verschieden');
   }
 });
 

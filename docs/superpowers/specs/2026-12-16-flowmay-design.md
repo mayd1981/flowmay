@@ -1,6 +1,6 @@
 # Flowmay – Flow-Free-/Numberlink-Spiel für Kinder (Design)
 
-Datum: 2026-12-16 · Status: umgesetzt (v1.0.2) · Repo: `mayd1981/flowmay`
+Datum: 2026-12-16 · Status: umgesetzt (v1.1.0) · Repo: `mayd1981/flowmay`
 
 ## Warum
 
@@ -16,7 +16,7 @@ installierbar und rein lokal sein.
 - Spielbar mit Finger (Touch) und Maus; große Flächen, kein versehentliches
   Scrollen.
 - Endlose, deterministische Level: Levelnummer → immer dasselbe Rätsel auf
-  jedem Gerät. Start 4×4, später 5×5 bis 8×8.
+  jedem Gerät. Start 4×4, später 5×5 bis 10×10.
 - Kinderfreundlich: jedes Farbpaar hat zusätzlich ein Symbol (Form/Emoji),
   dadurch auch ohne Farbunterscheidung spielbar; weiche warme Optik (hell)
   plus Dunkel-Variante; sanfte Sieg-Animation.
@@ -96,14 +96,16 @@ unserem eigenen JS-Generator:
   - 7–15: 5×5, 4–5 Paare
   - 16–30: 6×6, 5–6 Paare
   - 31–55: 7×7, 6–7 Paare
-  - ab 56: 8×8, 7–8 Paare (endlos weiter mit wechselnden Seeds)
+  - 56–60: 8×8, 7–8 Paare
+  - 61–70: 9×9, 8–9 Paare
+  - ab 71: 10×10, 9–10 Paare (endlos weiter mit wechselnden Seeds)
   Innerhalb eines Bereichs variiert die Paarzahl deterministisch mit dem
   Level (z. B. `min + (level % span)`), damit die Schwierigkeit langsam
   steigt. 4×4 startet extra leicht (kurze Pfade, 3 Paare).
 - **Seed:** `seed = hash(GENERATOR_VERSION, level)` (z. B. mulberry32-PRNG,
   Seed = `level * 2654435761 ^ 0x9e3779b9` mit `>>> 0`).
 - **Hamilton-Pfad:** randomisierter DFS/Warnsdorff mit Backtracking auf dem
-  n×n-Gitter (n ≤ 8; Rekursionstiefe ≤ 64), maximal 200 Versuche; danach
+  n×n-Gitter (n ≤ 10; Rekursionstiefe ≤ 100), maximal 200 Versuche; danach
   garantierter Pfad.
 - **Schnitt in K Pfade:** Längen zufällig ≥ 2, Summe = n²; K aus
   Größenplan; jede Zelle gehört zu genau einem Pfad.
@@ -117,16 +119,17 @@ unserem eigenen JS-Generator:
     in der Lösung.
   Wenn ein Versuch die Filter nicht erfüllt: neuer Schnitt (bis 50×), sonst
   neuer Hamilton-Pfad.
-> **Umsetzungshinweis (v1.0.0):** Der Schnitt eines zufälligen Hamilton-Pfads
+> **Umsetzungshinweis (v1.1.0):** Der Schnitt eines zufälligen Hamilton-Pfads
 > scheiterte praktisch immer am Selbstberührungsfilter. Der Generator erzeugt
 > stattdessen verschachtelte L-Rahmen (zufällige Ecken) plus eine zufällige
 > 4×4-Basispartition aus induzierten Pfaden (Exact Cover, gecacht), danach
 > zufällige Symmetrie, Farbpermutation und Pfadrichtung. Ergebnis erfüllt alle
 > Filter, ist deterministisch und schnell (< 50 ms/Level); die Muster sind
-> stärker rahmenförmig als frei wirkende Numberlink-Puzzles.
+> stärker rahmenförmig als frei wirkende Numberlink-Puzzles. Größere Gitter
+> (9×9/10×10) entstehen aus mehr L-Rahmen um dieselbe 4×4-Basis.
 
-- **Farben/Symbole:** 8 feste Paare aus Farbe + Symbol:
-  `★ ● ▲ ■ ◆ ♥ ✚ ✿` (Reihenfolge je Level gemischt, erste K Paare).
+- **Farben/Symbole:** 10 feste Paare aus Farbe + Symbol:
+  `★ ● ▲ ■ ◆ ♥ ✚ ✿ ♠ ♣` (Reihenfolge je Level gemischt, erste K Paare).
   Jedes Symbol sitzt in beiden Endpunkt-Kreisen (weiße/dunkle Glyphe mit
   ≥ 3 : 1 Kontrast); Rohre nutzen dieselbe Farbe mit ≥ 3 : 1 gegen das
   Spielfeld. Symbole sind der nicht-farbliche Unterscheidungsträger.

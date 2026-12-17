@@ -34,6 +34,8 @@
   --pipe-5: #1d4ed8;
   --pipe-6: #6d28d9;
   --pipe-7: #ad1457;
+  --pipe-8: #4d7c0f;
+  --pipe-9: #a21caf;
   color-scheme: light dark;
 }
 * { box-sizing: border-box; }
@@ -126,6 +128,13 @@ body {
   font-size: clamp(15px, 5vw, 30px); font-weight: 700; line-height: 1;
   pointer-events: none;
 }
+#board[data-size="4"] .dot { font-size: clamp(18px, 5.2vw, 32px); }
+#board[data-size="5"] .dot { font-size: clamp(16px, 4.4vw, 27px); }
+#board[data-size="6"] .dot { font-size: clamp(15px, 3.8vw, 24px); }
+#board[data-size="7"] .dot { font-size: clamp(14px, 3.3vw, 21px); }
+#board[data-size="8"] .dot { font-size: clamp(13px, 2.9vw, 19px); }
+#board[data-size="9"] .dot { font-size: clamp(12px, 2.5vw, 17px); }
+#board[data-size="10"] .dot { font-size: clamp(11px, 2.3vw, 15px); }
 #pipes {
   position: absolute; inset: 0; width: 100%; height: 100%;
   display: block; pointer-events: none; z-index: 1;
@@ -228,7 +237,7 @@ body {
 
   var CORE = (function () {
     var GENERATOR_VERSION = 1;
-    var SYMBOLS = ['★', '●', '▲', '■', '◆', '♥', '✚', '✿'];
+    var SYMBOLS = ['★', '●', '▲', '■', '◆', '♥', '✚', '✿', '♠', '♣'];
 
     function normalizeLevel(level) {
       var n = Math.floor(Number(level) || 1);
@@ -242,7 +251,9 @@ body {
       if (level <= 15) return { size: 5, pairs: 4 + (level % 2) };
       if (level <= 30) return { size: 6, pairs: 5 + (level % 2) };
       if (level <= 55) return { size: 7, pairs: 6 + (level % 2) };
-      return { size: 8, pairs: 7 + (level % 2) };
+      if (level <= 60) return { size: 8, pairs: 7 + (level % 2) };
+      if (level <= 70) return { size: 9, pairs: 8 + (level % 2) };
+      return { size: 10, pairs: 9 + (level % 2) };
     }
 
     function mulberry32(a) {
@@ -662,7 +673,7 @@ body {
       'accent-ink': '#ffffff',
       good: '#0e6b3a',
       'pipe-ink': '#ffffff',
-      pipes: ['#c62828', '#a84a00', '#8a6a00', '#17703a', '#0f6b78', '#1d4ed8', '#6d28d9', '#ad1457'],
+      pipes: ['#c62828', '#a84a00', '#8a6a00', '#17703a', '#0f6b78', '#1d4ed8', '#6d28d9', '#ad1457', '#4d7c0f', '#a21caf'],
     },
     dunkel: {
       bg: '#1f1a14',
@@ -677,7 +688,7 @@ body {
       'accent-ink': '#241a0c',
       good: '#6ee7a0',
       'pipe-ink': '#1b1208',
-      pipes: ['#ff7b72', '#ffa94d', '#f2c94c', '#5fe08a', '#4fd8e0', '#7cb8ff', '#c1a2ff', '#ff8fc8'],
+      pipes: ['#ff7b72', '#ffa94d', '#f2c94c', '#5fe08a', '#4fd8e0', '#7cb8ff', '#c1a2ff', '#ff8fc8', '#b7e36b', '#f08bf0'],
     },
   };
 
@@ -860,6 +871,7 @@ body {
     var total = n * n;
     boardEl.innerHTML = '';
     boardEl.style.setProperty('--n', String(n));
+    boardEl.dataset.size = String(n);
     pipeEls = [];
 
     var endpointOf = {};

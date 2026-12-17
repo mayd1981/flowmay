@@ -22,7 +22,9 @@ function expectedConfig(level) {
   if (level <= 15) return { size: 5, pairs: 4 + (level % 2) };
   if (level <= 30) return { size: 6, pairs: 5 + (level % 2) };
   if (level <= 55) return { size: 7, pairs: 6 + (level % 2) };
-  return { size: 8, pairs: 7 + (level % 2) };
+  if (level <= 60) return { size: 8, pairs: 7 + (level % 2) };
+  if (level <= 70) return { size: 9, pairs: 8 + (level % 2) };
+  return { size: 10, pairs: 9 + (level % 2) };
 }
 
 function neighbors(size, idx) {
@@ -35,6 +37,12 @@ function neighbors(size, idx) {
   if (c < size - 1) out.push(idx + 1);
   return out;
 }
+
+test('SYMBOLS: 10 eindeutige Symbole', () => {
+  const { core } = loadApp();
+  assert.equal(core.SYMBOLS.length, 10);
+  assert.equal(new Set(core.SYMBOLS).size, 10);
+});
 
 test('levelConfig: Größe und Paarzahl folgen dem Schema für Level 1–300', () => {
   const { core } = loadApp();

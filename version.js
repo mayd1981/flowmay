@@ -1,3 +1,3 @@
 // Die Versionsnummer dieser Fassung. Bei jeder Änderung an den Dateien hier hochzählen
 // (z. B. 1.0.1), sonst holen sich Handys die neue Fassung nicht aus dem Offline-Speicher.
-self.FLOWMAY_VERSION = { v: "1.0.2", date: "2026-12-17" };
+self.FLOWMAY_VERSION = { v: "1.1.0", date: "2026-12-17" };
