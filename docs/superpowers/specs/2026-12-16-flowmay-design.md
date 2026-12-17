@@ -1,6 +1,6 @@
 # Flowmay – Flow-Free-/Numberlink-Spiel für Kinder (Design)
 
-Datum: 2026-12-16 · Status: zur Freigabe · Repo: `mayd1981/flowmay`
+Datum: 2026-12-16 · Status: umgesetzt (v1.0.0) · Repo: `mayd1981/flowmay`
 
 ## Warum
 
@@ -117,6 +117,14 @@ unserem eigenen JS-Generator:
     in der Lösung.
   Wenn ein Versuch die Filter nicht erfüllt: neuer Schnitt (bis 50×), sonst
   neuer Hamilton-Pfad.
+> **Umsetzungshinweis (v1.0.0):** Der Schnitt eines zufälligen Hamilton-Pfads
+> scheiterte praktisch immer am Selbstberührungsfilter. Der Generator erzeugt
+> stattdessen verschachtelte L-Rahmen (zufällige Ecken) plus eine zufällige
+> 4×4-Basispartition aus induzierten Pfaden (Exact Cover, gecacht), danach
+> zufällige Symmetrie, Farbpermutation und Pfadrichtung. Ergebnis erfüllt alle
+> Filter, ist deterministisch und schnell (< 50 ms/Level); die Muster sind
+> stärker rahmenförmig als frei wirkende Numberlink-Puzzles.
+
 - **Farben/Symbole:** 8 feste Paare aus Farbe + Symbol:
   `★ ● ▲ ■ ◆ ♥ ✚ ✿` (Reihenfolge je Level gemischt, erste K Paare).
   Jedes Symbol sitzt in beiden Endpunkt-Kreisen (weiße/dunkle Glyphe mit
