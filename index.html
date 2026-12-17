@@ -1158,6 +1158,7 @@ body {
   }
 
   function openLevelSelect() {
+    if (game && !game.finished && kbColor !== -1) finishKbDraw();
     clearHint();
     pauseTimer();
     if (game && !game.finished) saveCurrent();
@@ -1257,6 +1258,7 @@ body {
     var snapshot = game.history.pop();
     game.paths = snapshot.map(function (p) { return p.slice(); });
     game.drag = null;
+    kbColor = -1;
     renderAll();
     saveCurrent();
     checkWin();
@@ -1271,6 +1273,7 @@ body {
     game.paths = CORE.createEmptyPaths(game.data);
     game.usedReset = true;
     game.drag = null;
+    kbColor = -1;
     renderAll();
     saveCurrent();
     checkWin();
