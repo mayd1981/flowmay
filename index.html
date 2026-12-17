@@ -121,6 +121,27 @@ body {
 .overlay-card p { margin: 0 0 12px; line-height: 1.4; }
 .ov-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .ov-actions .btn { flex: 1 1 120px; }
+.level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 4px; }
+.level-btn {
+  min-height: 68px; padding: 8px 10px; font: inherit; font-weight: 700;
+  color: var(--text); background: var(--bg); border: 2px solid var(--line-strong);
+  border-radius: 14px; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.level-btn[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.level-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.level-num { font-size: 1rem; }
+.level-stars { color: var(--good); letter-spacing: 1px; font-size: 1rem; }
+.level-time { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+.cell.empty-hint {
+  animation: empty-pulse 1.2s ease-in-out infinite;
+  outline: 2px solid var(--accent); outline-offset: -2px;
+}
+@keyframes empty-pulse {
+  0%, 100% { outline-color: var(--accent); }
+  50% { outline-color: var(--line); }
+}
+#pipes path.hint-ghost { stroke-width: 0.34; stroke-dasharray: 0.28 0.24; opacity: 0.95; }
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
@@ -132,6 +153,7 @@ body {
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
+  .cell.empty-hint { animation: none !important; }
 }
 </style>
 </head>
@@ -160,13 +182,13 @@ body {
     <button id="btn-reset" class="btn" type="button">Neu</button>
   </div>
   <div id="live" class="sr-only" aria-live="polite"></div>
-  <div id="overlay" class="overlay" hidden>
-    <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="ov-title">
-      <h2 id="ov-title"></h2>
-      <p id="ov-text"></p>
-      <div id="ov-body"></div>
-      <div id="ov-actions" class="ov-actions"></div>
-    </div>
+</div>
+<div id="overlay" class="overlay" hidden>
+  <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="ov-title">
+    <h2 id="ov-title"></h2>
+    <p id="ov-text"></p>
+    <div id="ov-body"></div>
+    <div id="ov-actions" class="ov-actions"></div>
   </div>
 </div>
 <script>
@@ -646,6 +668,11 @@ body {
   var store = { version: 1, levels: {}, current: null };
   var game = null;
   var pipeEls = [];
+  var hintTimer = null;
+  var hintEl = null;
+  var fastHintMsg = '';
+  var overlayReturnFocus = null;
+  var overlayClosable = false;
 
   function themeName() {
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dunkel';
@@ -852,6 +879,36 @@ body {
     if (btnHint) btnHint.disabled = !game || game.finished;
   }
 
+  function updateFastHint() {
+    if (!game) return;
+    var cells = boardEl.querySelectorAll('.cell');
+    var covered = {};
+    var i, j;
+    for (i = 0; i < game.paths.length; i++) {
+      var p = game.paths[i];
+      for (j = 0; j < p.length; j++) covered[p[j]] = true;
+    }
+    var emptyCells = [];
+    for (i = 0; i < cells.length; i++) {
+      cells[i].classList.remove('empty-hint');
+      if (!covered[i]) emptyCells.push(cells[i]);
+    }
+    var active = !game.finished && CORE.allConnected(game.data, game.paths) && !CORE.isWin(game.data, game.paths);
+    if (active) {
+      var count = CORE.uncoveredCells(game.data, game.paths);
+      for (i = 0; i < emptyCells.length; i++) emptyCells[i].classList.add('empty-hint');
+      var msg = 'Fast! Es sind noch ' + count + ' Felder leer.';
+      statusEl.textContent = msg;
+      if (fastHintMsg !== msg) {
+        fastHintMsg = msg;
+        announce(msg);
+      }
+    } else {
+      if (statusEl.textContent.indexOf('Fast!') === 0) statusEl.textContent = '';
+      fastHintMsg = '';
+    }
+  }
+
   function renderAll() {
     if (!game) return;
     renderPipes();
@@ -864,17 +921,114 @@ body {
       }
     }
     updateControls();
+    updateFastHint();
   }
 
-  function hideOverlay() {
-    document.getElementById('overlay').hidden = true;
+  function clearHint() {
+    if (hintTimer !== null) { clearTimeout(hintTimer); hintTimer = null; }
+    if (hintEl && hintEl.parentNode) hintEl.parentNode.removeChild(hintEl);
+    hintEl = null;
   }
 
-  function showOverlay(title, text, buttons) {
+  function samePath(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+
+  function pairConnected(color) {
+    var p = game.paths[color];
+    var pair = game.data.pairs[color];
+    if (!p || p.length < 2) return false;
+    var endsOk = (p[0] === pair.a && p[p.length - 1] === pair.b) ||
+      (p[0] === pair.b && p[p.length - 1] === pair.a);
+    if (!endsOk) return false;
+    for (var i = 1; i < p.length; i++) {
+      if (!orthAdjacent(game.data.size, p[i - 1], p[i])) return false;
+    }
+    return true;
+  }
+
+  function hint() {
+    if (!game || game.finished) return;
+    clearHint();
+    var firstDiff = -1, unconnectedDiff = -1;
+    for (var i = 0; i < game.data.pairs.length; i++) {
+      var sol = game.data.pairs[i].solution;
+      var cur = game.paths[i] || [];
+      var same = samePath(cur, sol) || samePath(cur, sol.slice().reverse());
+      if (same) continue;
+      if (firstDiff === -1) firstDiff = i;
+      if (!pairConnected(i)) { unconnectedDiff = i; break; }
+    }
+    var chosen = unconnectedDiff !== -1 ? unconnectedDiff : firstDiff;
+    if (chosen === -1) return;
+    game.usedHint = true;
+    var svg = document.getElementById('pipes');
+    var ns = 'http://www.w3.org/2000/svg';
+    var ghost = document.createElementNS(ns, 'path');
+    ghost.setAttribute('class', 'hint-ghost');
+    ghost.setAttribute('data-color', String(chosen));
+    ghost.setAttribute('d', pathD(game.data.pairs[chosen].solution, game.data.size));
+    ghost.style.stroke = 'var(--pipe-' + chosen + ')';
+    svg.appendChild(ghost);
+    hintEl = ghost;
+    hintTimer = setTimeout(function () {
+      hintTimer = null;
+      if (hintEl && hintEl.parentNode) hintEl.parentNode.removeChild(hintEl);
+      hintEl = null;
+    }, 2500);
+    saveCurrent();
+    announce('Tipp für ' + CORE.SYMBOLS[chosen]);
+  }
+
+  function closeOverlay() {
+    var ov = document.getElementById('overlay');
+    if (ov.hidden) return;
+    ov.hidden = true;
+    overlayClosable = false;
+    var target = overlayReturnFocus;
+    overlayReturnFocus = null;
+    if (target && document.body.contains(target) && typeof target.focus === 'function') {
+      try { target.focus(); } catch (e) { /* egal */ }
+    }
+  }
+
+  function overlayFocusables() {
+    var card = document.querySelector('.overlay-card');
+    if (!card) return [];
+    var list = card.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    return Array.prototype.filter.call(list, function (el) {
+      return !el.disabled && (el.offsetWidth > 0 || el.offsetHeight > 0 || el.getClientRects().length > 0);
+    });
+  }
+
+  function trapFocus(e) {
+    var card = document.querySelector('.overlay-card');
+    var list = overlayFocusables();
+    if (!card || !list.length) { e.preventDefault(); return; }
+    var first = list[0], last = list[list.length - 1];
+    var active = document.activeElement;
+    if (!card.contains(active)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey) {
+      if (active === first) { e.preventDefault(); last.focus(); }
+    } else if (active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  }
+
+  function showOverlay(title, text, buttons, opts) {
+    opts = opts || {};
+    clearHint();
     pauseTimer();
+    overlayReturnFocus = opts.returnFocus || document.activeElement;
+    overlayClosable = opts.closable === true;
     document.getElementById('ov-title').textContent = title;
     document.getElementById('ov-text').textContent = text;
-    document.getElementById('ov-body').innerHTML = '';
+    var body = document.getElementById('ov-body');
+    body.innerHTML = '';
+    if (opts.buildBody) opts.buildBody(body);
     var actions = document.getElementById('ov-actions');
     actions.innerHTML = '';
     buttons.forEach(function (b) {
@@ -886,16 +1040,99 @@ body {
       actions.appendChild(btn);
     });
     document.getElementById('overlay').hidden = false;
-    var focusBtn = actions.querySelector('.btn-primary') || actions.querySelector('button');
-    if (focusBtn) focusBtn.focus();
+    var primary = actions.querySelector('.btn-primary');
+    if (primary) {
+      primary.focus();
+    } else {
+      var list = overlayFocusables();
+      if (list.length) list[0].focus();
+    }
+  }
+
+  function closeLevelSelect() {
+    closeOverlay();
+    startTimer();
+  }
+
+  function maxUnlocked() {
+    var max = 0;
+    for (var k in store.levels) {
+      if (!hasOwn(store.levels, k)) continue;
+      var entry = store.levels[k];
+      if (entry && entry.stars > 0) {
+        var n = parseInt(k, 10);
+        if (n > max) max = n;
+      }
+    }
+    return Math.max(1, max + 1);
+  }
+
+  function starChars(stars) {
+    var s = Math.max(0, Math.min(3, stars || 0));
+    var full = '', empty = '';
+    for (var i = 0; i < 3; i++) {
+      if (i < s) full += '★';
+      else empty += '☆';
+    }
+    return full + empty;
+  }
+
+  function chooseLevel(level) {
+    var restore = store.current && store.current.level === level ? store.current : null;
+    startLevel(level, restore);
+  }
+
+  function buildLevelGrid(body) {
+    var max = maxUnlocked();
+    var grid = document.createElement('div');
+    grid.className = 'level-grid';
+    for (var lvl = 1; lvl <= max; lvl++) {
+      var entry = store.levels[String(lvl)];
+      var stars = entry ? entry.stars : 0;
+      var best = entry && typeof entry.bestTime === 'number' ? fmtTime(entry.bestTime) : '';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-btn';
+      btn.dataset.level = String(lvl);
+      btn.setAttribute('aria-label', 'Level ' + lvl + ', ' + (stars ? stars + ' Sterne' : 'noch nicht gelöst') + (best ? ', Bestzeit ' + best : ''));
+      if (game && game.level === lvl) btn.setAttribute('aria-current', 'true');
+      var num = document.createElement('span');
+      num.className = 'level-num';
+      num.textContent = 'Level ' + lvl;
+      var st = document.createElement('span');
+      st.className = 'level-stars';
+      st.setAttribute('aria-hidden', 'true');
+      st.textContent = starChars(stars);
+      var tm = document.createElement('span');
+      tm.className = 'level-time';
+      tm.textContent = best || '–';
+      btn.appendChild(num);
+      btn.appendChild(st);
+      btn.appendChild(tm);
+      (function (l) {
+        btn.addEventListener('click', function () { chooseLevel(l); });
+      })(lvl);
+      grid.appendChild(btn);
+    }
+    body.appendChild(grid);
   }
 
   function openLevelSelect() {
-    /* Levelauswahl folgt in Task 4 */
+    clearHint();
+    pauseTimer();
+    if (game && !game.finished) saveCurrent();
+    showOverlay('Level', '', [
+      { label: 'Schließen', action: closeLevelSelect },
+    ], {
+      closable: true,
+      returnFocus: btnLevel,
+      buildBody: buildLevelGrid,
+    });
   }
 
   function startLevel(level, restore) {
-    hideOverlay();
+    closeOverlay();
+    clearHint();
     var data = CORE.generateLevel(level);
     var paths = CORE.createEmptyPaths(data);
     var usedHint = false, usedReset = false, elapsedMs = 0;
@@ -923,10 +1160,11 @@ body {
       finished: false,
       endpointMap: endpointMap,
     };
+    statusEl.textContent = '';
+    fastHintMsg = '';
     buildBoard(data);
     renderAll();
     document.getElementById('level-label').textContent = 'Level ' + data.level + ' · ' + data.size + '×' + data.size;
-    statusEl.textContent = '';
     updateStarTotal();
     startTimer();
     saveCurrent();
@@ -1099,6 +1337,7 @@ body {
     game.finished = true;
     game.drag = null;
     pauseTimer();
+    updateFastHint();
     var seconds = Math.floor(game.elapsedMs / 1000);
     var stars = CORE.computeStars(game.usedHint, game.usedReset);
     var res = CORE.recordResult(store.levels, game.level, stars, seconds);
@@ -1113,9 +1352,9 @@ body {
     if (res.newBestTime) text += ' · Neue Bestzeit!';
     announce('Super! Level ' + lvl + ' gelöst.');
     showOverlay('Super! ' + '⭐'.repeat(stars), text, [
-      { label: 'Weiter', primary: true, action: function () { hideOverlay(); startLevel(lvl + 1, null); } },
-      { label: 'Nochmal', action: function () { hideOverlay(); startLevel(lvl, null); } },
-      { label: 'Level', action: function () { hideOverlay(); openLevelSelect(); } },
+      { label: 'Weiter', primary: true, action: function () { startLevel(lvl + 1, null); } },
+      { label: 'Nochmal', action: function () { startLevel(lvl, null); } },
+      { label: 'Level', action: function () { openLevelSelect(); } },
     ]);
   }
 
@@ -1134,6 +1373,20 @@ body {
     boardEl.addEventListener('pointercancel', onPointerEnd);
     btnUndo.addEventListener('click', undo);
     btnReset.addEventListener('click', resetAll);
+    btnHint.addEventListener('click', hint);
+    btnLevel.addEventListener('click', openLevelSelect);
+    document.addEventListener('keydown', function (e) {
+      var ov = document.getElementById('overlay');
+      if (ov.hidden) return;
+      if (e.key === 'Escape') {
+        if (overlayClosable) {
+          e.preventDefault();
+          closeLevelSelect();
+        }
+        return;
+      }
+      if (e.key === 'Tab') trapFocus(e);
+    });
     document.addEventListener('visibilitychange', function () {
       if (document.hidden) {
         pauseTimer();
