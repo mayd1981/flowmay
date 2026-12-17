@@ -634,9 +634,16 @@ body {
   }
   if (typeof document === 'undefined') return;
 
+  var STORAGE_KEY = 'flowmay.v1';
   var boardEl = document.getElementById('board');
   var statusEl = document.getElementById('status');
   var liveEl = document.getElementById('live');
+  var btnUndo = document.getElementById('btn-undo');
+  var btnReset = document.getElementById('btn-reset');
+  var btnHint = document.getElementById('btn-hint');
+  var btnLevel = document.getElementById('btn-level');
+
+  var store = { version: 1, levels: {}, current: null };
   var game = null;
   var pipeEls = [];
 
@@ -655,6 +662,105 @@ body {
     document.documentElement.setAttribute('data-theme', key);
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', t.bg);
+  }
+
+  function announce(text) {
+    liveEl.textContent = text;
+  }
+
+  function fmtTime(sec) {
+    var s = Math.max(0, Math.floor(Number(sec) || 0));
+    var m = Math.floor(s / 60);
+    var r = s % 60;
+    return m + ':' + (r < 10 ? '0' : '') + r;
+  }
+
+  function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  function orthAdjacent(size, a, b) {
+    var ar = Math.floor(a / size), ac = a % size;
+    var br = Math.floor(b / size), bc = b % size;
+    return (ar === br && Math.abs(ac - bc) === 1) ||
+      (ac === bc && Math.abs(ar - br) === 1);
+  }
+
+  function loadStore() {
+    var parsed = null;
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) parsed = JSON.parse(raw);
+    } catch (e) {
+      parsed = null;
+    }
+    store = CORE.sanitizeState(parsed);
+  }
+
+  function saveStore() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        version: 1,
+        levels: store.levels,
+        current: store.current,
+      }));
+    } catch (e) { /* Speicher voll oder gesperrt: Spiel läuft weiter */ }
+  }
+
+  function currentElapsedMs() {
+    if (!game) return 0;
+    return game.elapsedMs + (game.runStart !== null ? Date.now() - game.runStart : 0);
+  }
+
+  function pauseTimer() {
+    if (game && game.runStart !== null) {
+      game.elapsedMs += Date.now() - game.runStart;
+      game.runStart = null;
+    }
+  }
+
+  function startTimer() {
+    if (!game || game.finished || game.runStart !== null) return;
+    if (document.hidden) return;
+    if (!document.getElementById('overlay').hidden) return;
+    game.runStart = Date.now();
+  }
+
+  function saveCurrent() {
+    if (!game || game.finished) {
+      store.current = null;
+    } else {
+      store.current = {
+        level: game.level,
+        paths: game.paths.map(function (p) { return p.slice(); }),
+        usedHint: game.usedHint,
+        usedReset: game.usedReset,
+        elapsed: Math.round(currentElapsedMs()),
+      };
+    }
+    saveStore();
+  }
+
+  function updateStarTotal() {
+    var total = 0;
+    for (var k in store.levels) {
+      if (hasOwn(store.levels, k)) total += store.levels[k].stars || 0;
+    }
+    document.getElementById('star-total').textContent = total + ' ★';
+  }
+
+  function nextLevel() {
+    var max = 0;
+    for (var k in store.levels) {
+      if (!hasOwn(store.levels, k)) continue;
+      var n = parseInt(k, 10);
+      if (n > max) max = n;
+    }
+    for (var l = 1; l <= max + 1; l++) {
+      var entry = store.levels[String(l)];
+      if (!entry || !entry.stars) return l;
+    }
+    return max + 1;
   }
 
   function buildBoard(levelData) {
@@ -679,7 +785,7 @@ body {
       cell.setAttribute('role', 'gridcell');
       cell.setAttribute('tabindex', i === 0 ? '0' : '-1');
       var label = 'Zeile ' + (row + 1) + ', Spalte ' + (col + 1);
-      if (Object.prototype.hasOwnProperty.call(endpointOf, i)) {
+      if (hasOwn(endpointOf, i)) {
         var color = endpointOf[i];
         cell.classList.add('endpoint');
         cell.dataset.color = String(color);
@@ -739,18 +845,278 @@ body {
     }
   }
 
-  function startLevel(level) {
+  function updateControls() {
+    if (!btnUndo) return;
+    btnUndo.disabled = !game || game.finished || game.history.length === 0;
+    btnReset.disabled = !game || game.finished || !game.paths.some(function (p) { return p.length > 0; });
+    if (btnHint) btnHint.disabled = !game || game.finished;
+  }
+
+  function renderAll() {
+    if (!game) return;
+    renderPipes();
+    var cells = boardEl.querySelectorAll('.cell');
+    for (var i = 0; i < cells.length; i++) cells[i].classList.remove('has-path');
+    for (var c = 0; c < game.paths.length; c++) {
+      var p = game.paths[c];
+      for (var j = 0; j < p.length; j++) {
+        if (cells[p[j]]) cells[p[j]].classList.add('has-path');
+      }
+    }
+    updateControls();
+  }
+
+  function hideOverlay() {
+    document.getElementById('overlay').hidden = true;
+  }
+
+  function showOverlay(title, text, buttons) {
+    pauseTimer();
+    document.getElementById('ov-title').textContent = title;
+    document.getElementById('ov-text').textContent = text;
+    document.getElementById('ov-body').innerHTML = '';
+    var actions = document.getElementById('ov-actions');
+    actions.innerHTML = '';
+    buttons.forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn' + (b.primary ? ' btn-primary' : '');
+      btn.textContent = b.label;
+      btn.addEventListener('click', b.action);
+      actions.appendChild(btn);
+    });
+    document.getElementById('overlay').hidden = false;
+    var focusBtn = actions.querySelector('.btn-primary') || actions.querySelector('button');
+    if (focusBtn) focusBtn.focus();
+  }
+
+  function openLevelSelect() {
+    /* Levelauswahl folgt in Task 4 */
+  }
+
+  function startLevel(level, restore) {
+    hideOverlay();
     var data = CORE.generateLevel(level);
+    var paths = CORE.createEmptyPaths(data);
+    var usedHint = false, usedReset = false, elapsedMs = 0;
+    if (restore) {
+      paths = CORE.sanitizePaths(data, restore.paths);
+      usedHint = restore.usedHint === true;
+      usedReset = restore.usedReset === true;
+      elapsedMs = typeof restore.elapsed === 'number' && isFinite(restore.elapsed) && restore.elapsed >= 0 ? restore.elapsed : 0;
+    }
+    var endpointMap = {};
+    data.pairs.forEach(function (pair, color) {
+      endpointMap[pair.a] = color;
+      endpointMap[pair.b] = color;
+    });
     game = {
       level: data.level,
       data: data,
-      paths: CORE.createEmptyPaths(data),
+      paths: paths,
+      usedHint: usedHint,
+      usedReset: usedReset,
+      history: [],
+      elapsedMs: elapsedMs,
+      runStart: null,
+      drag: null,
+      finished: false,
+      endpointMap: endpointMap,
     };
     buildBoard(data);
-    renderPipes();
+    renderAll();
     document.getElementById('level-label').textContent = 'Level ' + data.level + ' · ' + data.size + '×' + data.size;
-    document.getElementById('star-total').textContent = '0 ★';
     statusEl.textContent = '';
+    updateStarTotal();
+    startTimer();
+    saveCurrent();
+  }
+
+  function cellFromPoint(clientX, clientY) {
+    if (!game) return null;
+    var rect = boardEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null;
+    var n = game.data.size;
+    var col = Math.floor((clientX - rect.left) / rect.width * n);
+    var row = Math.floor((clientY - rect.top) / rect.height * n);
+    if (col < 0 || col >= n || row < 0 || row >= n) return null;
+    return row * n + col;
+  }
+
+  function cellOwner(idx) {
+    for (var c = 0; c < game.paths.length; c++) {
+      if (game.paths[c].indexOf(idx) !== -1) return c;
+    }
+    return -1;
+  }
+
+  function pushHistory() {
+    if (!game) return;
+    game.history.push(game.paths.map(function (p) { return p.slice(); }));
+    if (game.history.length > 50) game.history.shift();
+  }
+
+  function pathsEqual(a, b) {
+    if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i].length !== b[i].length) return false;
+      for (var j = 0; j < a[i].length; j++) {
+        if (a[i][j] !== b[i][j]) return false;
+      }
+    }
+    return true;
+  }
+
+  function dropNoopHistory() {
+    if (!game || !game.history.length) return;
+    if (pathsEqual(game.history[game.history.length - 1], game.paths)) game.history.pop();
+  }
+
+  function undo() {
+    if (!game || game.finished || !game.history.length) return;
+    var snapshot = game.history.pop();
+    game.paths = snapshot.map(function (p) { return p.slice(); });
+    game.drag = null;
+    renderAll();
+    saveCurrent();
+    checkWin();
+    updateControls();
+    announce('Zug rückgängig.');
+  }
+
+  function resetAll() {
+    if (!game || game.finished) return;
+    if (!game.paths.some(function (p) { return p.length > 0; })) return;
+    pushHistory();
+    game.paths = CORE.createEmptyPaths(game.data);
+    game.usedReset = true;
+    game.drag = null;
+    renderAll();
+    saveCurrent();
+    checkWin();
+    updateControls();
+    announce('Alles geleert.');
+  }
+
+  function beginDrag(cellIdx, pointerId) {
+    if (!game || game.finished) return false;
+    var color = -1;
+    if (hasOwn(game.endpointMap, cellIdx)) {
+      color = game.endpointMap[cellIdx];
+      pushHistory();
+      game.paths[color] = [cellIdx];
+      game.drag = { color: color, pointerId: pointerId, completed: false };
+    } else {
+      for (var i = 0; i < game.paths.length; i++) {
+        var pos = game.paths[i].indexOf(cellIdx);
+        if (pos !== -1) {
+          color = i;
+          pushHistory();
+          game.paths[i] = game.paths[i].slice(0, pos + 1);
+          game.drag = { color: i, pointerId: pointerId, completed: false };
+          break;
+        }
+      }
+    }
+    if (color === -1 || !game.drag) return false;
+    renderAll();
+    saveCurrent();
+    return true;
+  }
+
+  function extendDrag(cellIdx) {
+    if (!game || !game.drag || game.drag.completed || game.finished) return false;
+    var color = game.drag.color;
+    var pair = game.data.pairs[color];
+    var path = game.paths[color];
+    var last = path[path.length - 1];
+    if (cellIdx === last) return false;
+    if (!orthAdjacent(game.data.size, last, cellIdx)) return false;
+    var pos = path.indexOf(cellIdx);
+    if (pos !== -1) {
+      if (pos === path.length - 1) return false;
+      path.splice(pos + 1);
+      renderAll();
+      saveCurrent();
+      return true;
+    }
+    if (hasOwn(game.endpointMap, cellIdx) && game.endpointMap[cellIdx] !== color) return false;
+    if (cellOwner(cellIdx) !== -1) return false;
+    path.push(cellIdx);
+    if (cellIdx === pair.a || cellIdx === pair.b) game.drag.completed = true;
+    renderAll();
+    saveCurrent();
+    checkWin();
+    return true;
+  }
+
+  function finishDrag() {
+    if (!game || !game.drag) return;
+    var color = game.drag.color;
+    game.drag = null;
+    if (game.paths[color] && game.paths[color].length === 1) game.paths[color] = [];
+    dropNoopHistory();
+    renderAll();
+    saveCurrent();
+    checkWin();
+    updateControls();
+  }
+
+  function onPointerDown(e) {
+    if (!game || game.finished) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (game.drag) return;
+    var idx = cellFromPoint(e.clientX, e.clientY);
+    if (idx === null) return;
+    if (beginDrag(idx, e.pointerId)) {
+      e.preventDefault();
+      try { boardEl.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+    }
+  }
+
+  function onPointerMove(e) {
+    if (!game || !game.drag || e.pointerId !== game.drag.pointerId) return;
+    var idx = cellFromPoint(e.clientX, e.clientY);
+    if (idx !== null) {
+      e.preventDefault();
+      extendDrag(idx);
+    }
+  }
+
+  function onPointerEnd(e) {
+    if (!game || !game.drag || e.pointerId !== game.drag.pointerId) return;
+    finishDrag();
+  }
+
+  function checkWin() {
+    if (!game || game.finished) return;
+    if (CORE.isWin(game.data, game.paths)) finishLevel();
+  }
+
+  function finishLevel() {
+    if (!game || game.finished) return;
+    game.finished = true;
+    game.drag = null;
+    pauseTimer();
+    var seconds = Math.floor(game.elapsedMs / 1000);
+    var stars = CORE.computeStars(game.usedHint, game.usedReset);
+    var res = CORE.recordResult(store.levels, game.level, stars, seconds);
+    store.levels = res.levels;
+    store.current = null;
+    saveStore();
+    updateStarTotal();
+    updateControls();
+    var lvl = game.level;
+    var best = store.levels[String(lvl)].bestTime;
+    var text = 'Zeit: ' + fmtTime(seconds) + ' · Bestzeit: ' + fmtTime(best);
+    if (res.newBestTime) text += ' · Neue Bestzeit!';
+    announce('Super! Level ' + lvl + ' gelöst.');
+    showOverlay('Super! ' + '⭐'.repeat(stars), text, [
+      { label: 'Weiter', primary: true, action: function () { hideOverlay(); startLevel(lvl + 1, null); } },
+      { label: 'Nochmal', action: function () { hideOverlay(); startLevel(lvl, null); } },
+      { label: 'Level', action: function () { hideOverlay(); openLevelSelect(); } },
+    ]);
   }
 
   function init() {
@@ -761,7 +1127,31 @@ body {
       if (mq.addEventListener) mq.addEventListener('change', onChange);
       else if (mq.addListener) mq.addListener(onChange);
     }
-    startLevel(1);
+    loadStore();
+    boardEl.addEventListener('pointerdown', onPointerDown);
+    boardEl.addEventListener('pointermove', onPointerMove);
+    boardEl.addEventListener('pointerup', onPointerEnd);
+    boardEl.addEventListener('pointercancel', onPointerEnd);
+    btnUndo.addEventListener('click', undo);
+    btnReset.addEventListener('click', resetAll);
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) {
+        pauseTimer();
+        if (game && !game.finished) saveCurrent();
+      } else if (document.getElementById('overlay').hidden && game && !game.finished) {
+        startTimer();
+      }
+    });
+    window.addEventListener('pagehide', function () {
+      pauseTimer();
+      if (game && !game.finished) saveCurrent();
+    });
+    var cur = store.current;
+    if (cur) {
+      startLevel(cur.level, cur);
+    } else {
+      startLevel(nextLevel(), null);
+    }
   }
 
   init();
