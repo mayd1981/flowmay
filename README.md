@@ -16,6 +16,9 @@ Werbung, kein Konto – einfach spielen.
   warme helle Optik, Dunkel-Modus automatisch je nach Gerät; respektiert
   „Bewegung reduzieren“.
 - **Sterne:** ★ gelöst, ★★ ohne „Tipp“, ★★★ ohne „Tipp“ und ohne „Neu“.
+- **Auch ohne Lesen bedienbar:** große Symbole auf allen Buttons (Zurück-Pfeil,
+  Glühbirne für Tipp, Neustart für Neu, Weiter-Pfeil u. a.) und große
+  Levelnummern in der Levelauswahl.
 - **Hilfen:** „Tipp“ zeigt kurz den Lösungspfad eines Paares; „Zurück“ (Undo);
   „Neu“ leert alle Pfade. Wenn alle Paare verbunden sind, aber noch Felder leer
   sind, hilft „Fast! Es sind noch N Felder leer.“

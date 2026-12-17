@@ -1,6 +1,6 @@
 # Flowmay – Flow-Free-/Numberlink-Spiel für Kinder (Design)
 
-Datum: 2026-12-16 · Status: umgesetzt (v1.0.1) · Repo: `mayd1981/flowmay`
+Datum: 2026-12-16 · Status: umgesetzt (v1.0.2) · Repo: `mayd1981/flowmay`
 
 ## Warum
 

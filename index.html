@@ -75,14 +75,27 @@ body {
   font-size: 1rem; color: var(--text); background: var(--panel);
   border: 2px solid var(--line-strong); border-radius: 14px; cursor: pointer;
   touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
 }
+.btn-icon {
+  width: 30px; height: 30px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2.4;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.btn-label { line-height: 1.05; }
+.btn-small .btn-icon { width: 22px; height: 22px; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .btn-small { min-height: 44px; padding: 8px 14px; border-radius: 12px; }
 .btn-primary { background: var(--accent-solid); color: var(--accent-ink); border-color: var(--accent-solid); }
 .controls { display: flex; gap: 10px; flex-wrap: wrap; }
-.controls .btn { flex: 1 1 90px; padding-left: 8px; padding-right: 8px; }
+.controls .btn {
+  flex: 1 1 90px; padding: 8px 10px; min-height: 72px;
+  flex-direction: column; gap: 2px;
+}
+.ov-actions .btn { flex-direction: column; gap: 2px; min-height: 74px; padding: 8px 10px; }
+.ov-actions .btn-icon { width: 30px; height: 30px; }
 .main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .board-wrap { width: 100%; }
 #board {
@@ -131,7 +144,7 @@ body {
 .overlay-card h2 { margin: 0 0 8px; font-size: 1.35rem; }
 .overlay-card p { margin: 0 0 12px; line-height: 1.4; }
 .ov-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
-.ov-actions .btn { flex: 1 1 120px; }
+.ov-actions .btn { flex: 1 1 96px; }
 .level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 4px; }
 .level-btn {
   min-height: 68px; min-width: 0; padding: 8px 10px; font: inherit; font-weight: 700;
@@ -142,7 +155,9 @@ body {
 }
 .level-btn[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .level-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-.level-num { font-size: 1rem; }
+.level-num { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
+.level-kicker { font-size: 0.7rem; font-weight: 600; color: var(--muted); }
+.level-value { font-size: 1.45rem; font-weight: 800; }
 .level-stars { color: var(--good); letter-spacing: 1px; font-size: 1rem; }
 .level-time { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
 .cell.empty-hint {
@@ -712,6 +727,39 @@ body {
     liveEl.textContent = text;
   }
 
+  function iconSvg(kind) {
+    var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'btn-icon');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    var shape = '';
+    if (kind === 'hint') {
+      shape = '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.6 1 1.4 1 2.5h6c0-1.1.3-1.9 1-2.5A6 6 0 0 0 12 3z"/>';
+    } else if (kind === 'undo') {
+      shape = '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>';
+    } else if (kind === 'restart' || kind === 'again') {
+      shape = '<path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/>';
+    } else if (kind === 'level') {
+      shape = '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
+    } else if (kind === 'next') {
+      shape = '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>';
+    } else if (kind === 'close') {
+      shape = '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>';
+    }
+    svg.innerHTML = shape;
+    return svg;
+  }
+
+  function setButtonContent(btn, icon, label) {
+    btn.textContent = '';
+    if (icon) btn.appendChild(iconSvg(icon));
+    var span = document.createElement('span');
+    span.className = 'btn-label';
+    span.textContent = label;
+    btn.appendChild(span);
+  }
+
   function fmtTime(sec) {
     var s = Math.max(0, Math.floor(Number(sec) || 0));
     var m = Math.floor(s / 60);
@@ -1074,7 +1122,7 @@ body {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn' + (b.primary ? ' btn-primary' : '');
-      btn.textContent = b.label;
+      setButtonContent(btn, b.icon, b.label);
       btn.addEventListener('click', b.action);
       actions.appendChild(btn);
     });
@@ -1138,7 +1186,15 @@ body {
       if (game && game.level === lvl) btn.setAttribute('aria-current', 'true');
       var num = document.createElement('span');
       num.className = 'level-num';
-      num.textContent = 'Level ' + lvl;
+      var kicker = document.createElement('span');
+      kicker.className = 'level-kicker';
+      kicker.textContent = 'Level';
+      var value = document.createElement('span');
+      value.className = 'level-value';
+      value.textContent = String(lvl);
+      num.appendChild(kicker);
+      num.appendChild(document.createTextNode(' '));
+      num.appendChild(value);
       var st = document.createElement('span');
       st.className = 'level-stars';
       st.setAttribute('aria-hidden', 'true');
@@ -1163,7 +1219,7 @@ body {
     pauseTimer();
     if (game && !game.finished) saveCurrent();
     showOverlay('Level', '', [
-      { label: 'Schließen', action: closeLevelSelect },
+      { label: 'Schließen', icon: 'close', action: closeLevelSelect },
     ], {
       closable: true,
       returnFocus: btnLevel,
@@ -1506,9 +1562,9 @@ body {
     if (res.newBestTime) text += ' · Neue Bestzeit!';
     announce('Super! Level ' + lvl + ' gelöst.');
     showOverlay('Super! ' + '⭐'.repeat(stars), text, [
-      { label: 'Weiter', primary: true, action: function () { startLevel(lvl + 1, null); } },
-      { label: 'Nochmal', action: function () { startLevel(lvl, null); } },
-      { label: 'Level', action: function () { openLevelSelect(); } },
+      { label: 'Weiter', icon: 'next', primary: true, action: function () { startLevel(lvl + 1, null); } },
+      { label: 'Nochmal', icon: 'restart', action: function () { startLevel(lvl, null); } },
+      { label: 'Level', icon: 'level', action: function () { openLevelSelect(); } },
     ]);
   }
 
@@ -1525,6 +1581,14 @@ body {
     boardEl.addEventListener('pointermove', onPointerMove);
     boardEl.addEventListener('pointerup', onPointerEnd);
     boardEl.addEventListener('pointercancel', onPointerEnd);
+    setButtonContent(btnHint, 'hint', 'Tipp');
+    btnHint.setAttribute('aria-label', 'Tipp – Lösungspfad zeigen');
+    setButtonContent(btnUndo, 'undo', 'Zurück');
+    btnUndo.setAttribute('aria-label', 'Zurück – letzten Zug rückgängig machen');
+    setButtonContent(btnReset, 'restart', 'Neu');
+    btnReset.setAttribute('aria-label', 'Neu – alle Pfade löschen');
+    setButtonContent(btnLevel, 'level', 'Level');
+    btnLevel.setAttribute('aria-label', 'Level – Levelauswahl öffnen');
     btnUndo.addEventListener('click', undo);
     btnReset.addEventListener('click', resetAll);
     btnHint.addEventListener('click', hint);
