@@ -45,7 +45,8 @@ body {
   flex-direction: column;
   gap: 12px;
 }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.head { display: flex; flex-direction: column; gap: 10px; }
+.head-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .brand h1 { font-size: 1.55rem; margin: 0; letter-spacing: -0.01em; }
 .logo {
@@ -73,14 +74,13 @@ body {
 .btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .btn-small { min-height: 44px; padding: 8px 14px; border-radius: 12px; }
 .btn-primary { background: var(--accent-solid); color: var(--accent-ink); border-color: var(--accent-solid); }
-.controls { display: flex; gap: 10px; }
-.controls .btn { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; }
+.controls .btn { flex: 1 1 90px; padding-left: 8px; padding-right: 8px; }
+.main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .board-wrap { width: 100%; }
 #board {
   position: relative; width: 100%; aspect-ratio: 1 / 1;
-  display: grid;
-  grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--n, 4), minmax(0, 1fr));
+  display: flex; flex-direction: column;
   background: var(--board);
   border: 2px solid var(--line-strong);
   border-radius: 18px;
@@ -88,6 +88,10 @@ body {
   touch-action: none;
   isolation: isolate;
   user-select: none; -webkit-user-select: none;
+}
+.row {
+  display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr));
+  flex: 1 1 0; min-height: 0; min-width: 0;
 }
 .cell {
   position: relative; display: flex; align-items: center; justify-content: center;
@@ -121,12 +125,13 @@ body {
 .overlay-card p { margin: 0 0 12px; line-height: 1.4; }
 .ov-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
 .ov-actions .btn { flex: 1 1 120px; }
-.level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; margin-top: 4px; }
+.level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 4px; }
 .level-btn {
-  min-height: 68px; padding: 8px 10px; font: inherit; font-weight: 700;
+  min-height: 68px; min-width: 0; padding: 8px 10px; font: inherit; font-weight: 700;
   color: var(--text); background: var(--bg); border: 2px solid var(--line-strong);
   border-radius: 14px; display: flex; flex-direction: column; align-items: center;
   gap: 2px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  text-align: center; overflow-wrap: break-word;
 }
 .level-btn[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .level-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
@@ -160,28 +165,32 @@ body {
 <body>
 <div id="app">
   <header class="head">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">✦</span>
-      <h1>Flowmay</h1>
+    <div class="head-top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">✦</span>
+        <h1>Flowmay</h1>
+      </div>
+      <div class="head-actions">
+        <span id="star-total" class="star-total">0 ★</span>
+        <button id="btn-level" class="btn btn-small" type="button">Level</button>
+      </div>
     </div>
-    <div class="head-actions">
-      <span id="star-total" class="star-total">0 ★</span>
-      <button id="btn-level" class="btn btn-small" type="button">Level</button>
+    <div class="meta-row">
+      <span id="level-label" class="level-label">Level 1 · 4×4</span>
+      <span id="status" class="status"></span>
     </div>
   </header>
-  <div class="meta-row">
-    <span id="level-label" class="level-label">Level 1 · 4×4</span>
-    <span id="status" class="status"></span>
-  </div>
-  <main class="board-wrap">
-    <div id="board" role="grid" aria-label="Spielfeld"></div>
+  <main class="main">
+    <div class="board-wrap">
+      <div id="board" role="grid" aria-label="Spielfeld"></div>
+    </div>
+    <div class="controls">
+      <button id="btn-hint" class="btn" type="button">Tipp</button>
+      <button id="btn-undo" class="btn" type="button">Zurück</button>
+      <button id="btn-reset" class="btn" type="button">Neu</button>
+    </div>
+    <div id="live" class="sr-only" aria-live="polite"></div>
   </main>
-  <div class="controls">
-    <button id="btn-hint" class="btn" type="button">Tipp</button>
-    <button id="btn-undo" class="btn" type="button">Zurück</button>
-    <button id="btn-reset" class="btn" type="button">Neu</button>
-  </div>
-  <div id="live" class="sr-only" aria-live="polite"></div>
 </div>
 <div id="overlay" class="overlay" hidden>
   <div class="overlay-card" role="dialog" aria-modal="true" aria-labelledby="ov-title">
@@ -673,6 +682,7 @@ body {
   var fastHintMsg = '';
   var overlayReturnFocus = null;
   var overlayClosable = false;
+  var kbColor = -1;
 
   function themeName() {
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dunkel';
@@ -803,9 +813,16 @@ body {
       endpointOf[pair.b] = color;
     });
 
+    var currentRow = null;
     for (var i = 0; i < total; i++) {
       var row = Math.floor(i / n);
       var col = i % n;
+      if (col === 0) {
+        currentRow = document.createElement('div');
+        currentRow.className = 'row';
+        currentRow.setAttribute('role', 'row');
+        boardEl.appendChild(currentRow);
+      }
       var cell = document.createElement('div');
       cell.className = 'cell';
       cell.dataset.i = String(i);
@@ -826,7 +843,7 @@ body {
         label += ', Endpunkt ' + CORE.SYMBOLS[color];
       }
       cell.setAttribute('aria-label', label);
-      boardEl.appendChild(cell);
+      currentRow.appendChild(cell);
     }
 
     var svgNS = 'http://www.w3.org/2000/svg';
@@ -909,6 +926,19 @@ body {
     }
   }
 
+  function updateCellLabels() {
+    if (!game) return;
+    var cells = boardEl.querySelectorAll('.cell');
+    var n = game.data.size;
+    for (var i = 0; i < cells.length; i++) {
+      var label = 'Zeile ' + (Math.floor(i / n) + 1) + ', Spalte ' + ((i % n) + 1);
+      if (hasOwn(game.endpointMap, i)) label += ', Endpunkt ' + CORE.SYMBOLS[game.endpointMap[i]];
+      var owner = cellOwner(i);
+      if (owner !== -1) label += ', Pfad ' + CORE.SYMBOLS[owner];
+      cells[i].setAttribute('aria-label', label);
+    }
+  }
+
   function renderAll() {
     if (!game) return;
     renderPipes();
@@ -920,6 +950,7 @@ body {
         if (cells[p[j]]) cells[p[j]].classList.add('has-path');
       }
     }
+    updateCellLabels();
     updateControls();
     updateFastHint();
   }
@@ -987,6 +1018,7 @@ body {
     if (ov.hidden) return;
     ov.hidden = true;
     overlayClosable = false;
+    document.getElementById('app').inert = false;
     var target = overlayReturnFocus;
     overlayReturnFocus = null;
     if (target && document.body.contains(target) && typeof target.focus === 'function') {
@@ -1040,6 +1072,7 @@ body {
       actions.appendChild(btn);
     });
     document.getElementById('overlay').hidden = false;
+    document.getElementById('app').inert = true;
     var primary = actions.querySelector('.btn-primary');
     if (primary) {
       primary.focus();
@@ -1133,6 +1166,7 @@ body {
   function startLevel(level, restore) {
     closeOverlay();
     clearHint();
+    kbColor = -1;
     var data = CORE.generateLevel(level);
     var paths = CORE.createEmptyPaths(data);
     var usedHint = false, usedReset = false, elapsedMs = 0;
@@ -1327,6 +1361,115 @@ body {
     finishDrag();
   }
 
+  function moveCell(idx, key, size) {
+    var r = Math.floor(idx / size), c = idx % size;
+    if (key === 'ArrowUp') return r > 0 ? idx - size : -1;
+    if (key === 'ArrowDown') return r < size - 1 ? idx + size : -1;
+    if (key === 'ArrowLeft') return c > 0 ? idx - 1 : -1;
+    if (key === 'ArrowRight') return c < size - 1 ? idx + 1 : -1;
+    return -1;
+  }
+
+  function setCursorCell(idx) {
+    var cells = boardEl.querySelectorAll('.cell');
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].setAttribute('tabindex', i === idx ? '0' : '-1');
+    }
+    if (cells[idx]) {
+      try { cells[idx].focus(); } catch (e) { /* egal */ }
+    }
+  }
+
+  function cellIndexFromCell(el) {
+    if (!el || !el.classList || !el.classList.contains('cell')) return -1;
+    if (!boardEl.contains(el)) return -1;
+    var idx = parseInt(el.dataset.i, 10);
+    return Number.isInteger(idx) ? idx : -1;
+  }
+
+  function startKbDraw(idx) {
+    if (kbColor !== -1) return false;
+    if (!beginDrag(idx, null)) return false;
+    game.drag.keyboard = true;
+    kbColor = game.drag.color;
+    setCursorCell(idx);
+    announce('Pfad für ' + CORE.SYMBOLS[kbColor] + ' gestartet.');
+    return true;
+  }
+
+  function finishKbDraw() {
+    if (kbColor === -1) return;
+    var color = kbColor;
+    kbColor = -1;
+    finishDrag();
+    if (game && !game.finished) {
+      var p = game.paths[color];
+      if (p && p.length >= 2) announce('Pfad beendet.');
+      else announce('Abgebrochen.');
+    }
+  }
+
+  function cancelKbDraw() {
+    if (kbColor === -1 || !game) return;
+    kbColor = -1;
+    if (game.drag && game.drag.keyboard) {
+      var snap = game.history.length ? game.history.pop() : null;
+      game.drag = null;
+      if (snap) game.paths = snap.map(function (p) { return p.slice(); });
+    } else {
+      game.drag = null;
+    }
+    renderAll();
+    saveCurrent();
+    updateControls();
+    announce('Abgebrochen.');
+  }
+
+  function handleBoardKey(e) {
+    if (!game || game.finished) return;
+    var idx = cellIndexFromCell(document.activeElement);
+    if (idx === -1) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var key = e.key;
+    if (key === 'Escape' && kbColor !== -1) {
+      e.preventDefault();
+      cancelKbDraw();
+      return;
+    }
+    if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
+      if (kbColor === -1) {
+        if (startKbDraw(idx)) e.preventDefault();
+      } else {
+        e.preventDefault();
+        finishKbDraw();
+      }
+      return;
+    }
+    if (kbColor === -1) {
+      var next = moveCell(idx, key, game.data.size);
+      if (next !== -1) {
+        e.preventDefault();
+        setCursorCell(next);
+      }
+      return;
+    }
+    var path = game.paths[kbColor];
+    if (!path || !path.length) { kbColor = -1; return; }
+    var tip = path[path.length - 1];
+    var target = moveCell(tip, key, game.data.size);
+    if (target === -1) return;
+    e.preventDefault();
+    var changed = extendDrag(target);
+    if (changed) {
+      if (game && game.drag && game.paths[kbColor] && game.paths[kbColor].length) {
+        setCursorCell(game.paths[kbColor][game.paths[kbColor].length - 1]);
+        if (game.drag.completed) announce('Pfad für ' + CORE.SYMBOLS[kbColor] + ' verbunden.');
+      } else {
+        kbColor = -1;
+      }
+    }
+  }
+
   function checkWin() {
     if (!game || game.finished) return;
     if (CORE.isWin(game.data, game.paths)) finishLevel();
@@ -1336,6 +1479,7 @@ body {
     if (!game || game.finished) return;
     game.finished = true;
     game.drag = null;
+    kbColor = -1;
     pauseTimer();
     updateFastHint();
     var seconds = Math.floor(game.elapsedMs / 1000);
@@ -1377,7 +1521,10 @@ body {
     btnLevel.addEventListener('click', openLevelSelect);
     document.addEventListener('keydown', function (e) {
       var ov = document.getElementById('overlay');
-      if (ov.hidden) return;
+      if (ov.hidden) {
+        handleBoardKey(e);
+        return;
+      }
       if (e.key === 'Escape') {
         if (overlayClosable) {
           e.preventDefault();
