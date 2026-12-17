@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowmay</title>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  'use strict';
+
+  var CORE = (function () {
+    var GENERATOR_VERSION = 1;
+    var SYMBOLS = ['★', '●', '▲', '■', '◆', '♥', '✚', '✿'];
+
+    function normalizeLevel(level) {
+      var n = Math.floor(Number(level) || 1);
+      return n < 1 ? 1 : n;
+    }
+
+    function levelConfig(level) {
+      level = normalizeLevel(level);
+      if (level <= 2) return { size: 4, pairs: 3 };
+      if (level <= 6) return { size: 4, pairs: 4 };
+      if (level <= 15) return { size: 5, pairs: 4 + (level % 2) };
+      if (level <= 30) return { size: 6, pairs: 5 + (level % 2) };
+      if (level <= 55) return { size: 7, pairs: 6 + (level % 2) };
+      return { size: 8, pairs: 7 + (level % 2) };
+    }
+
+    function mulberry32(a) {
+      return function () {
+        a |= 0;
+        a = (a + 0x6D2B79F5) | 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function isAdjacent(size, a, b) {
+      var ar = Math.floor(a / size), ac = a % size;
+      var br = Math.floor(b / size), bc = b % size;
+      return (ar === br && Math.abs(ac - bc) === 1) ||
+        (ac === bc && Math.abs(ar - br) === 1);
+    }
+
+    function buildAdj(size) {
+      var total = size * size;
+      var adj = new Array(total);
+      for (var i = 0; i < total; i++) {
+        var r = Math.floor(i / size), c = i % size;
+        var list = [];
+        if (r > 0) list.push(i - size);
+        if (r < size - 1) list.push(i + size);
+        if (c > 0) list.push(i - 1);
+        if (c < size - 1) list.push(i + 1);
+        adj[i] = list;
+      }
+      return adj;
+    }
+
+    function buildBaseSolutions() {
+      var size = 4;
+      var total = 16;
+      var adj = buildAdj(size);
+      var paths = [];
+      var seen = {};
+
+      function pieceOk(p) {
+        if (p.length < 3) return false;
+        return !isAdjacent(size, p[0], p[p.length - 1]);
+      }
+
+      function walk(path, inSet) {
+        if (path.length >= 3) {
+          var sorted = path.slice().sort(function (a, b) { return a - b; });
+          var key = sorted.join(',');
+          if (!seen[key]) {
+            seen[key] = 1;
+            if (pieceOk(path)) paths.push(path.slice());
+          }
+        }
+        var last = path[path.length - 1];
+        for (var i = 0; i < adj[last].length; i++) {
+          var nb = adj[last][i];
+          if (inSet[nb]) continue;
+          var chord = false;
+          for (var j = 0; j < path.length - 1; j++) {
+            if (isAdjacent(size, nb, path[j])) { chord = true; break; }
+          }
+          if (chord) continue;
+          inSet[nb] = 1;
+          path.push(nb);
+          walk(path, inSet);
+          path.pop();
+          inSet[nb] = 0;
+        }
+      }
+
+      for (var s = 0; s < total; s++) {
+        var inSet = new Uint8Array(total);
+        inSet[s] = 1;
+        walk([s], inSet);
+      }
+
+      var byCell = [];
+      var i;
+      for (i = 0; i < total; i++) byCell.push([]);
+      for (i = 0; i < paths.length; i++) {
+        for (var c = 0; c < paths[i].length; c++) byCell[paths[i][c]].push(i);
+      }
+
+      function collect(k) {
+        var out = [];
+        var used = new Uint8Array(total);
+        var chosen = [];
+
+        function rec() {
+          if (chosen.length === k) {
+            for (var x = 0; x < total; x++) if (!used[x]) return;
+            out.push(chosen.map(function (idx) { return paths[idx].slice(); }));
+            return;
+          }
+          var uncovered = 0;
+          var first = -1;
+          for (var x = 0; x < total; x++) {
+            if (!used[x]) {
+              uncovered++;
+              if (first === -1) first = x;
+            }
+          }
+          if (first === -1) return;
+          if (uncovered < 3 * (k - chosen.length)) return;
+          var opts = byCell[first];
+          for (var oi = 0; oi < opts.length; oi++) {
+            var p = paths[opts[oi]];
+            var ok = true;
+            for (var j = 0; j < p.length; j++) {
+              if (used[p[j]]) { ok = false; break; }
+            }
+            if (!ok) continue;
+            for (j = 0; j < p.length; j++) used[p[j]] = 1;
+            chosen.push(opts[oi]);
+            rec();
+            chosen.pop();
+            for (j = 0; j < p.length; j++) used[p[j]] = 0;
+          }
+        }
+
+        rec();
+        return out;
+      }
+
+      return { 3: collect(3), 4: collect(4) };
+    }
+
+    var baseSolutions = null;
+
+    function basePathToGlobal(localPath, size, r0, c0) {
+      var out = [];
+      for (var i = 0; i < localPath.length; i++) {
+        var cell = localPath[i];
+        var lr = Math.floor(cell / 4);
+        var lc = cell % 4;
+        out.push((r0 + lr) * size + (c0 + lc));
+      }
+      return out;
+    }
+
+    function buildShells(size, count, rng) {
+      var r0 = 0, c0 = 0, m = size;
+      var paths = [];
+      for (var step = 0; step < count; step++) {
+        var corner = Math.floor(rng() * 4);
+        var p = [];
+        var i;
+        if (corner === 0) {
+          for (i = m - 1; i >= 0; i--) p.push((r0 + i) * size + c0);
+          for (i = 1; i < m; i++) p.push(r0 * size + (c0 + i));
+          r0++; c0++;
+        } else if (corner === 1) {
+          for (i = m - 1; i >= 0; i--) p.push((r0 + i) * size + (c0 + m - 1));
+          for (i = 1; i < m; i++) p.push(r0 * size + (c0 + m - 1 - i));
+          r0++;
+        } else if (corner === 2) {
+          for (i = 0; i < m; i++) p.push((r0 + i) * size + (c0 + m - 1));
+          for (i = 1; i < m; i++) p.push((r0 + m - 1) * size + (c0 + m - 1 - i));
+        } else {
+          for (i = 0; i < m; i++) p.push((r0 + i) * size + c0);
+          for (i = 1; i < m; i++) p.push((r0 + m - 1) * size + (c0 + i));
+          c0++;
+        }
+        m--;
+        paths.push(p);
+      }
+      return { paths: paths, r0: r0, c0: c0 };
+    }
+
+    function transformCell(size, cell, sym) {
+      var r = Math.floor(cell / size), c = cell % size;
+      if (sym >= 4) c = size - 1 - c;
+      var rot = sym % 4;
+      for (var i = 0; i < rot; i++) {
+        var nr = c;
+        c = size - 1 - r;
+        r = nr;
+      }
+      return r * size + c;
+    }
+
+    function generateLevel(level) {
+      level = normalizeLevel(level);
+      var cfg = levelConfig(level);
+      var size = cfg.size;
+      var count = cfg.pairs;
+      var seed = (((level * 2654435761) ^ (GENERATOR_VERSION * 0x9e3779b9)) >>> 0);
+      var rng = mulberry32(seed);
+
+      if (!baseSolutions) baseSolutions = buildBaseSolutions();
+      var shellCount = size - 4;
+      var baseK = count - shellCount;
+      var shells = buildShells(size, shellCount, rng);
+      var pool = baseSolutions[baseK];
+      var baseLocal = pool[Math.floor(rng() * pool.length)];
+      var paths = shells.paths.slice();
+      for (var b = 0; b < baseLocal.length; b++) {
+        paths.push(basePathToGlobal(baseLocal[b], size, shells.r0, shells.c0));
+      }
+
+      var sym = Math.floor(rng() * 8);
+      var color, i;
+      for (color = 0; color < paths.length; color++) {
+        var p = paths[color];
+        for (i = 0; i < p.length; i++) p[i] = transformCell(size, p[i], sym);
+      }
+      for (i = paths.length - 1; i > 0; i--) {
+        var j = Math.floor(rng() * (i + 1));
+        var tmp = paths[i];
+        paths[i] = paths[j];
+        paths[j] = tmp;
+      }
+      var pairs = [];
+      for (color = 0; color < paths.length; color++) {
+        var sol = paths[color];
+        if (rng() < 0.5) sol.reverse();
+        pairs.push({ a: sol[0], b: sol[sol.length - 1], solution: sol });
+      }
+      return { level: level, size: size, pairs: pairs };
+    }
+
+    function createEmptyPaths(level) {
+      var paths = [];
+      for (var i = 0; i < level.pairs.length; i++) paths.push([]);
+      return paths;
+    }
+
+    function allConnected(level, paths) {
+      if (!Array.isArray(paths) || paths.length !== level.pairs.length) return false;
+      for (var i = 0; i < level.pairs.length; i++) {
+        var pair = level.pairs[i];
+        var p = paths[i];
+        if (!Array.isArray(p) || p.length < 2) return false;
+        var first = p[0], last = p[p.length - 1];
+        var endsOk = (first === pair.a && last === pair.b) ||
+          (first === pair.b && last === pair.a);
+        if (!endsOk) return false;
+        for (var j = 1; j < p.length; j++) {
+          if (!isAdjacent(level.size, p[j - 1], p[j])) return false;
+        }
+      }
+      return true;
+    }
+
+    function uncoveredCells(level, paths) {
+      var total = level.size * level.size;
+      var covered = new Set();
+      if (Array.isArray(paths)) {
+        for (var i = 0; i < paths.length; i++) {
+          var p = paths[i];
+          if (!Array.isArray(p)) continue;
+          for (var j = 0; j < p.length; j++) {
+            var cell = p[j];
+            if (Number.isInteger(cell) && cell >= 0 && cell < total) covered.add(cell);
+          }
+        }
+      }
+      return total - covered.size;
+    }
+
+    function isWin(level, paths) {
+      if (!allConnected(level, paths)) return false;
+      var total = level.size * level.size;
+      var seen = new Set();
+      for (var i = 0; i < paths.length; i++) {
+        var p = paths[i];
+        for (var j = 0; j < p.length; j++) {
+          var cell = p[j];
+          if (!Number.isInteger(cell) || cell < 0 || cell >= total) return false;
+          if (seen.has(cell)) return false;
+          seen.add(cell);
+        }
+      }
+      return seen.size === total;
+    }
+
+    function computeStars(usedHint, usedReset) {
+      if (usedHint && usedReset) return 1;
+      if (usedHint || usedReset) return 2;
+      return 3;
+    }
+
+    function recordResult(levels, level, stars, seconds) {
+      var src = levels && typeof levels === 'object' ? levels : {};
+      var out = {};
+      for (var k in src) {
+        if (Object.prototype.hasOwnProperty.call(src, k)) {
+          out[k] = { stars: src[k].stars, bestTime: src[k].bestTime };
+        }
+      }
+      var key = String(level);
+      var old = out[key];
+      var oldStars = old && typeof old.stars === 'number' ? old.stars : 0;
+      var hasOldBest = old && typeof old.bestTime === 'number' && isFinite(old.bestTime);
+      var oldBest = hasOldBest ? old.bestTime : Infinity;
+      var newStars = typeof stars === 'number' && isFinite(stars) ? Math.max(0, Math.min(3, stars)) : 0;
+      var newTime = typeof seconds === 'number' && isFinite(seconds) && seconds >= 0 ? seconds : Infinity;
+      var newBestStars = newStars > oldStars;
+      var newBestTime = newTime < oldBest;
+      out[key] = {
+        stars: Math.max(oldStars, newStars),
+        bestTime: Math.min(oldBest, newTime),
+      };
+      return { levels: out, newBestTime: newBestTime, newBestStars: newBestStars };
+    }
+
+    function sanitizeState(raw) {
+      var out = { version: 1, levels: {}, current: null };
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+      if (raw.levels && typeof raw.levels === 'object' && !Array.isArray(raw.levels)) {
+        for (var k in raw.levels) {
+          if (!Object.prototype.hasOwnProperty.call(raw.levels, k)) continue;
+          if (!/^[1-9]\d*$/.test(k)) continue;
+          var e = raw.levels[k];
+          if (!e || typeof e !== 'object' || Array.isArray(e)) continue;
+          if (!Number.isInteger(e.stars) || e.stars < 0 || e.stars > 3) continue;
+          var entry = { stars: e.stars };
+          if (typeof e.bestTime === 'number' && isFinite(e.bestTime) && e.bestTime >= 0) {
+            entry.bestTime = e.bestTime;
+          }
+          out.levels[k] = entry;
+        }
+      }
+      var cur = raw.current;
+      if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+        if (Number.isInteger(cur.level) && cur.level >= 1) {
+          var paths = [];
+          if (Array.isArray(cur.paths)) {
+            for (var i = 0; i < cur.paths.length; i++) {
+              var p = cur.paths[i];
+              var ok = Array.isArray(p) && p.every(function (x) {
+                return Number.isInteger(x) && x >= 0;
+              });
+              paths.push(ok ? p.slice() : []);
+            }
+          }
+          out.current = {
+            level: cur.level,
+            paths: paths,
+            usedHint: cur.usedHint === true,
+            usedReset: cur.usedReset === true,
+            elapsed: typeof cur.elapsed === 'number' && isFinite(cur.elapsed) && cur.elapsed >= 0 ? cur.elapsed : 0,
+          };
+        }
+      }
+      return out;
+    }
+
+    function sanitizePaths(level, rawPaths) {
+      var size = level.size;
+      var total = size * size;
+      var count = level.pairs.length;
+      var structureOk = Array.isArray(rawPaths) && rawPaths.length === count;
+      var result = [];
+      var used = new Set();
+      for (var i = 0; i < count; i++) {
+        if (!structureOk) {
+          result.push([]);
+          continue;
+        }
+        var raw = rawPaths[i];
+        if (!Array.isArray(raw) || raw.length === 0) {
+          result.push([]);
+          continue;
+        }
+        var pair = level.pairs[i];
+        var local = new Set();
+        var valid = raw[0] === pair.a || raw[0] === pair.b;
+        if (valid) {
+          for (var j = 0; j < raw.length; j++) {
+            var cell = raw[j];
+            if (!Number.isInteger(cell) || cell < 0 || cell >= total) { valid = false; break; }
+            if (local.has(cell) || used.has(cell)) { valid = false; break; }
+            if (j > 0 && !isAdjacent(size, raw[j - 1], cell)) { valid = false; break; }
+            local.add(cell);
+          }
+        }
+        if (!valid) {
+          result.push([]);
+          continue;
+        }
+        for (var c = 0; c < raw.length; c++) used.add(raw[c]);
+        result.push(raw.slice());
+      }
+      return result;
+    }
+
+    return {
+      GENERATOR_VERSION: GENERATOR_VERSION,
+      SYMBOLS: SYMBOLS,
+      levelConfig: levelConfig,
+      generateLevel: generateLevel,
+      createEmptyPaths: createEmptyPaths,
+      allConnected: allConnected,
+      uncoveredCells: uncoveredCells,
+      isWin: isWin,
+      computeStars: computeStars,
+      recordResult: recordResult,
+      sanitizeState: sanitizeState,
+      sanitizePaths: sanitizePaths,
+    };
+  })();
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { core: CORE };
+    return;
+  }
+  if (typeof document === 'undefined') return;
+  /* UI folgt in Task 2 */
+})();
+</script>
+</body>
+</html>
