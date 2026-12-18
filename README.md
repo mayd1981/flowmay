@@ -53,10 +53,11 @@ liegen auf dem Gerät. Es werden keine Daten an einen Server gesendet.
 - **PWA-Dateien:** `manifest.webmanifest`, `sw.js`, `version.js`, `icons/`.
 - **Tests (im Repo):**
   ```bash
-  node --test tests/flowmay-core.test.js tests/flowmay-contrast.test.js
+  node --test tests/flowmay-core.test.js tests/flowmay-contrast.test.js tests/flowmay-pwa.test.js
   ```
 - **Versionierung:** Bei jeder Änderung an ausgelieferten Dateien in `version.js`
   die Version erhöhen (z. B. `1.0.1`), damit der Service Worker den neuen Cache
-  `flowmay-<version>` anlegt und alte Caches löscht. Der Level-Generator trägt
+  `flowmay-<version>` anlegt und alte eigene Caches löscht (Caches anderer Apps
+  derselben Origin bleiben erhalten). Der Level-Generator trägt
   `GENERATOR_VERSION`; eine Erhöhung ändert bewusst alle Level-Seeds.
 - **Deploy:** GitHub Pages aus `main` / Root.
